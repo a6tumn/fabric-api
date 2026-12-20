@@ -19,11 +19,11 @@ package net.fabricmc.fabric.api.client.rendering.v1.level;
 import com.mojang.renderpearl.api.commands.RenderPass;
 
 import net.minecraft.client.CloudStatus;
-import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.world.phys.Vec3;
 
 public interface CustomCloudRenderer {
-	void prepare(LevelRenderState levelRenderState, OptionsRenderState optionsRenderState);
+	void prepare(LevelRenderState levelRenderState, int color, CloudStatus cloudStatus, float bottomY, int range, Vec3 cameraPosition, long gameTime, float partialTicks);
 
 	boolean render(LevelRenderState levelRenderState, CloudStatus cloudStatus, RenderPass renderPass);
 }

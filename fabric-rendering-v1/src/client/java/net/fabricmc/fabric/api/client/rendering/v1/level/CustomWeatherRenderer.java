@@ -16,5 +16,16 @@
 
 package net.fabricmc.fabric.api.client.rendering.v1.level;
 
+import com.mojang.renderpearl.api.commands.RenderPass;
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.WeatherRenderState;
+import net.minecraft.world.phys.Vec3;
+
 public interface CustomWeatherRenderer {
+	void prepare(LevelRenderState levelRenderState, Vec3 camPos, WeatherRenderState weatherRenderState);
+
+	boolean render(LevelRenderState levelRenderState, WeatherRenderState weatherRenderState, RenderPass renderPass, @Nullable OitStage oitStage);
 }

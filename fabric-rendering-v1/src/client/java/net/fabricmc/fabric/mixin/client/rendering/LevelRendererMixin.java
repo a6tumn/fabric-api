@@ -48,6 +48,7 @@ import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
@@ -58,9 +59,11 @@ import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.renderer.state.level.WeatherRenderState;
 
 import net.fabricmc.fabric.api.client.rendering.v1.level.CustomCloudRenderer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.CustomSkyRenderer;
+import net.fabricmc.fabric.api.client.rendering.v1.level.CustomWeatherRenderer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelEffectsRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.impl.client.rendering.level.LevelRenderContextImpl;
@@ -201,23 +204,38 @@ abstract class LevelRendererMixin {
 		LevelRenderEvents.AFTER_RENDER_PASS.invoker().afterRenderPass(renderContext);
 	}
 
-	@Inject(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
+	@Inject(method = { "prepareTranslucents", "lambda$addCloudsPass$0" }, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
 	private void prepareClouds(CallbackInfo ci) {
 		CustomCloudRenderer customCloudRenderer = LevelEffectsRendererRegistry.getCloudRenderer(Minecraft.getInstance().level.dimension());
 		if (customCloudRenderer != null) {
-			customCloudRenderer.prepare(levelRenderState, optionsRenderState);
+			customCloudRenderer.prepare(levelRenderState, levelRenderState.cloudColor, optionsRenderState.cloudStatus, levelRenderState.cloudHeight, optionsRenderState.cloudRange, levelRenderState.cameraRenderState.pos, levelRenderState.gameTime, levelRenderState.worldPartialTicks);
 		}
 	}
 
-	@WrapWithCondition(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
+	@Inject(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;resizeAllAutoStorageIndexBuffers()V"))
+	private void prepareWeather(CallbackInfo ci, @Local(name = "cameraState") CameraRenderState cameraState) {
+		CustomWeatherRenderer customWeatherRenderer = LevelEffectsRendererRegistry.getWeatherRenderer(Minecraft.getInstance().level.dimension());
+		if (customWeatherRenderer != null) {
+			customWeatherRenderer.prepare(levelRenderState, cameraState.pos, levelRenderState.weatherRenderState);
+		}
+	}
+
+	@WrapWithCondition(method = { "executeClassicTransparency", "lambda$addCloudsPass$0" }, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
 	private boolean renderClouds(CloudRenderer instance, CloudStatus cloudStatus, RenderPass renderPass) {
 		CustomCloudRenderer customCloudRenderer = LevelEffectsRendererRegistry.getCloudRenderer(Minecraft.getInstance().level.dimension());
 		return customCloudRenderer == null || !customCloudRenderer.render(levelRenderState, cloudStatus, renderPass);
 	}
 
+
+	@WrapWithCondition(method = { "executeClassicTransparency", "executeOit" }, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/client/renderer/oit/OitStage;)V"))
+	private boolean renderWeather(WeatherEffectRenderer instance, WeatherRenderState renderState, RenderPass renderPass, OitStage oitStage) {
+		CustomWeatherRenderer customWeatherRenderer = LevelEffectsRendererRegistry.getWeatherRenderer(Minecraft.getInstance().level.dimension());
+		return customWeatherRenderer == null || !customWeatherRenderer.render(levelRenderState, renderState, renderPass, oitStage);
+	}
+
 	@WrapWithCondition(method = "lambda$addSkyPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;render(Lnet/minecraft/client/renderer/state/level/SkyRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector4f;)V"))
-	private boolean addSkyPass(SkyRenderer instance, SkyRenderState state, RenderPass renderPass, Vector4f fogColor, @Local(argsOnly = true, name = "fogBuffer") GpuBufferSlice fogBuffer) {
+	private boolean renderSky(SkyRenderer instance, SkyRenderState state, RenderPass renderPass, Vector4f fogColor) {
 		CustomSkyRenderer customSkyRenderer = LevelEffectsRendererRegistry.getSkyRenderer(Minecraft.getInstance().level.dimension());
-		return customSkyRenderer == null || !customSkyRenderer.render(levelRenderState, state, fogBuffer);
+		return customSkyRenderer == null || !customSkyRenderer.render(levelRenderState, state, renderPass);
 	}
 }

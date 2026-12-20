@@ -16,11 +16,11 @@
 
 package net.fabricmc.fabric.api.client.rendering.v1.level;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
 
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 
 public interface CustomSkyRenderer {
-	boolean render(LevelRenderState levelRenderState, SkyRenderState skyRenderState, GpuBufferSlice skyFog);
+	boolean render(LevelRenderState levelRenderState, SkyRenderState skyRenderState, RenderPass renderPass);
 }
