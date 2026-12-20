@@ -18,14 +18,17 @@ package net.fabricmc.fabric.mixin.client.rendering;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
@@ -37,8 +40,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -48,9 +54,14 @@ import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender.ImprovedFogTextures;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
 
+import net.fabricmc.fabric.api.client.rendering.v1.level.CustomCloudRenderer;
+import net.fabricmc.fabric.api.client.rendering.v1.level.CustomSkyRenderer;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelEffectsRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.impl.client.rendering.level.LevelRenderContextImpl;
 
@@ -66,6 +77,9 @@ abstract class LevelRendererMixin {
 	@Shadow
 	public abstract void render(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, GpuBufferSlice fogBuffer, boolean consistentDepthRequired);
 
+	@Shadow
+	@Final
+	private OptionsRenderState optionsRenderState;
 	@Unique
 	private final LevelRenderContextImpl renderContext = new LevelRenderContextImpl();
 	@Unique
@@ -185,5 +199,25 @@ abstract class LevelRendererMixin {
 		LevelRenderEvents.END_MAIN.invoker().endMain(renderContext);
 		original.call(instance);
 		LevelRenderEvents.AFTER_RENDER_PASS.invoker().afterRenderPass(renderContext);
+	}
+
+	@Inject(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
+	private void prepareClouds(CallbackInfo ci) {
+		CustomCloudRenderer customCloudRenderer = LevelEffectsRendererRegistry.getCloudRenderer(Minecraft.getInstance().level.dimension());
+		if (customCloudRenderer != null) {
+			customCloudRenderer.prepare(levelRenderState, optionsRenderState);
+		}
+	}
+
+	@WrapWithCondition(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
+	private boolean renderClouds(CloudRenderer instance, CloudStatus cloudStatus, RenderPass renderPass) {
+		CustomCloudRenderer customCloudRenderer = LevelEffectsRendererRegistry.getCloudRenderer(Minecraft.getInstance().level.dimension());
+		return customCloudRenderer == null || !customCloudRenderer.render(levelRenderState, cloudStatus, renderPass);
+	}
+
+	@WrapWithCondition(method = "lambda$addSkyPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;render(Lnet/minecraft/client/renderer/state/level/SkyRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector4f;)V"))
+	private boolean addSkyPass(SkyRenderer instance, SkyRenderState state, RenderPass renderPass, Vector4f fogColor, @Local(argsOnly = true, name = "fogBuffer") GpuBufferSlice fogBuffer) {
+		CustomSkyRenderer customSkyRenderer = LevelEffectsRendererRegistry.getSkyRenderer(Minecraft.getInstance().level.dimension());
+		return customSkyRenderer == null || !customSkyRenderer.render(levelRenderState, state, fogBuffer);
 	}
 }
